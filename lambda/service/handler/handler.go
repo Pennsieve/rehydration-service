@@ -5,7 +5,7 @@ import (
 	"errors"
 	"github.com/aws/aws-lambda-go/events"
 	"github.com/aws/aws-sdk-go-v2/service/dynamodb"
-	"github.com/aws/aws-sdk-go-v2/service/ses"
+	"github.com/aws/aws-sdk-go-v2/service/sqs"
 	"github.com/pennsieve/rehydration-service/service/ecs"
 	"github.com/pennsieve/rehydration-service/service/idempotency"
 	"github.com/pennsieve/rehydration-service/service/models"
@@ -21,6 +21,10 @@ import (
 
 var logger = logging.Default
 var AWSConfigFactory = awsconfig.NewFactory()
+
+// EmailerOverride replaces the email-service queue emailer. It is nil in production
+// and only set by tests.
+var EmailerOverride notification.Emailer
 
 func RehydrationServiceHandler(ctx context.Context, lambdaRequest events.APIGatewayV2HTTPRequest) (events.APIGatewayV2HTTPResponse, error) {
 	handlerConfig, err := RehydrationServiceHandlerConfigFromEnvironment()
@@ -52,15 +56,18 @@ func RehydrationServiceHandler(ctx context.Context, lambdaRequest events.APIGate
 	}
 
 	dyDBClient := dynamodb.NewFromConfig(*awsConfig)
-	sesClient := ses.NewFromConfig(*awsConfig)
+	sqsClient := sqs.NewFromConfig(*awsConfig)
 
 	trackingStore := tracking.NewStore(dyDBClient, rehydrationRequest.Logger, taskConfig.TrackingTableName)
 
-	emailer, err := notification.NewEmailer(sesClient, taskConfig.PennsieveDomain, handlerConfig.AWSRegion)
-	if err != nil {
-		rehydrationRequest.Logger.Error("error creating emailer", "error", err)
-		rehydrationRequest.WriteNewUnknownRequest(ctx, trackingStore)
-		return lambdautils.ErrorResponse(http.StatusInternalServerError, err, lambdaRequest)
+	emailer := EmailerOverride
+	if emailer == nil {
+		emailer, err = notification.NewQueueEmailer(sqsClient, handlerConfig.EmailServiceQueueURL, taskConfig.PennsieveDomain, handlerConfig.AWSRegion)
+		if err != nil {
+			rehydrationRequest.Logger.Error("error creating emailer", "error", err)
+			rehydrationRequest.WriteNewUnknownRequest(ctx, trackingStore)
+			return lambdautils.ErrorResponse(http.StatusInternalServerError, err, lambdaRequest)
+		}
 	}
 
 	idempotencyConfig := idempotency.Config{

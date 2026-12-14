@@ -129,7 +129,7 @@ func (r *RehydrationRequest) writeTrackingEntryWithStatus(ctx context.Context, t
 }
 
 func (r *RehydrationRequest) SendCompletedEmail(ctx context.Context, emailer notification.Emailer, rehydrationLocation string) *time.Time {
-	if err := emailer.SendRehydrationComplete(ctx, r.Dataset, r.User, rehydrationLocation); err != nil {
+	if err := emailer.SendRehydrationComplete(ctx, r.Dataset, r.User, rehydrationLocation, r.requestID); err != nil {
 		// don't want to fail request if we can't email user
 		r.Logger.Warn("error sending rehydration complete email",
 			slog.Any("rehydrationLocation", rehydrationLocation),

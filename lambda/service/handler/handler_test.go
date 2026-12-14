@@ -35,6 +35,7 @@ var rehydrationServiceHandlerEnv = test.NewEnvironmentVariables().
 	With(sharedidempotency.TableNameKey, "TestRehydrationIdempotency").
 	With(tracking.TableNameKey, "TestRehydrationTracking").
 	With(notification.PennsieveDomainKey, "pennsieve.example.com").
+	With("EMAIL_SERVICE_QUEUE_URL", "https://sqs.test-1.amazonaws.com/000000000000/email-service-queue").
 	With(shared.AWSRegionKey, "test-1").
 	With(expiration.RehydrationTTLDays, "14")
 
@@ -229,11 +230,7 @@ func TestRehydrationServiceHandler_Completed(t *testing.T) {
 		WithRehydrationLocation(fmt.Sprintf("some/location/%s", sharedidempotency.RecordID(dataset.ID, dataset.VersionID))).
 		WithFargateTaskARN(expectedTaskARN).
 		WithExpirationDate(&completedExpirationDate)
-	// Ideally we would add a test.RequestAssertionFunc for the mock SES server here to test that we are sending
-	// the correct input to SES. But it looks like the AWS client transforms the SendEmail input to a string
-	// that is hard to decode before sending that string to the mock server. So hard to write assertions for it.
 	fixture := NewFixtureBuilder(t).
-		withExpectedMessageID(uuid.NewString()).
 		withIdempotencyTable(*completed).
 		withTrackingTable().
 		build()
@@ -251,6 +248,14 @@ func TestRehydrationServiceHandler_Completed(t *testing.T) {
 		"expected status code %v, got %v", expectedStatusCode, response.StatusCode)
 	assert.Contains(t, response.Body, completed.RehydrationLocation)
 	assert.Contains(t, response.Body, completed.FargateTaskARN)
+
+	// the completion email is handed to the email-service emailer, with this request's id as its dedupe id
+	require.Len(t, fixture.emailer.completed, 1)
+	sent := fixture.emailer.completed[0]
+	assert.Equal(t, dataset, sent.dataset)
+	assert.Equal(t, user, sent.user)
+	assert.Equal(t, completed.RehydrationLocation, sent.location)
+	assert.NotEmpty(t, sent.requestID)
 
 	scanned := fixture.dyDB.Scan(ctx, fixture.idempotencyTable)
 	require.Len(t, scanned, 1)
@@ -394,18 +399,31 @@ func taskARNResponse(t require.TestingT, expectedTaskARN string) *test.HTTPTestR
 	return &test.HTTPTestResponse{Body: respBody}
 }
 
-func emailMessageIDResponse(t require.TestingT, expectedMessageID string) *test.HTTPTestResponse {
-	respMap := map[string]*string{"messageId": aws.String(expectedMessageID)}
-	respBytes, err := json.Marshal(respMap)
-	require.NoError(t, err)
-	respBody := string(respBytes)
-	return &test.HTTPTestResponse{Body: respBody}
+// recordingEmailer records the emails the handler asks to send, so tests can assert on them.
+type recordingEmailer struct {
+	completed []completedEmail
+}
+
+type completedEmail struct {
+	dataset   sharedmodels.Dataset
+	user      sharedmodels.User
+	location  string
+	requestID string
+}
+
+func (r *recordingEmailer) SendRehydrationComplete(_ context.Context, dataset sharedmodels.Dataset, user sharedmodels.User, rehydrationLocation string, requestID string) error {
+	r.completed = append(r.completed, completedEmail{dataset, user, rehydrationLocation, requestID})
+	return nil
+}
+
+func (r *recordingEmailer) SendRehydrationFailed(context.Context, sharedmodels.Dataset, sharedmodels.User, string) error {
+	return nil
 }
 
 type Fixture struct {
 	awsConfig        aws.Config
 	mockECS          test.HTTPTestFixture
-	mockSES          test.HTTPTestFixture
+	emailer          *recordingEmailer
 	dyDB             *test.DynamoDBFixture
 	idempotencyTable string
 	trackingTable    string
@@ -413,7 +431,7 @@ type Fixture struct {
 
 func (f *Fixture) teardown() {
 	f.mockECS.Teardown()
-	f.mockSES.Teardown()
+	handler.EmailerOverride = nil
 	if f.dyDB != nil {
 		f.dyDB.Teardown()
 	}
@@ -425,7 +443,6 @@ type FixtureBuilder struct {
 	logAWSRequests          bool
 	mockECSResponse         *test.HTTPTestResponse
 	ecsRequestAssertionFunc test.RequestAssertionFunc
-	mockSESResponse         *test.HTTPTestResponse
 	createTableInputs       []*dynamodb.CreateTableInput
 	putItemInputs           []*dynamodb.PutItemInput
 	idempotencyTableName    string
@@ -501,11 +518,6 @@ func assertECSContainerOverridesEqual(t require.TestingT, expected map[string]an
 	return assert.Equal(t, expectedName, actualName) && assert.ElementsMatch(t, expectedEnv, actualEnv)
 }
 
-func (b *FixtureBuilder) withExpectedMessageID(messageID string) *FixtureBuilder {
-	b.mockSESResponse = emailMessageIDResponse(b.testingT, messageID)
-	return b
-}
-
 func (b *FixtureBuilder) withIdempotencyTable(records ...sharedidempotency.Record) *FixtureBuilder {
 	table, ok := os.LookupEnv(sharedidempotency.TableNameKey)
 	if !ok || len(table) == 0 {
@@ -541,12 +553,12 @@ func (b *FixtureBuilder) withLoggedAWSRequests() *FixtureBuilder {
 
 func (b *FixtureBuilder) build() *Fixture {
 	mockECS := test.NewHTTPTestFixture(b.testingT, b.ecsRequestAssertionFunc, b.mockECSResponse)
-	mockSES := test.NewHTTPTestFixture(b.testingT, nil, b.mockSESResponse)
+	emailer := &recordingEmailer{}
+	handler.EmailerOverride = emailer
 
 	awsConfig := test.NewAWSEndpoints(b.testingT).
 		WithDynamoDB().
 		WithECS(mockECS.Server.URL).
-		WithSES(mockSES.Server.URL).
 		Config(context.Background(), b.logAWSRequests)
 	handler.AWSConfigFactory.Set(&awsConfig)
 
@@ -555,6 +567,7 @@ func (b *FixtureBuilder) build() *Fixture {
 	return &Fixture{
 		awsConfig:        awsConfig,
 		mockECS:          mockECS,
+		emailer:          emailer,
 		dyDB:             dyDB,
 		idempotencyTable: b.idempotencyTableName,
 		trackingTable:    b.trackingTableName,

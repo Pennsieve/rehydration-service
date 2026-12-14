@@ -67,7 +67,7 @@ func (h *TaskHandler) sendEmail(ctx context.Context, index tracking.DatasetVersi
 			return nil, err
 		}
 	} else {
-		if err := h.Emailer.SendRehydrationComplete(ctx, *taskDataset, user, h.Result.RehydrationLocation); err != nil {
+		if err := h.Emailer.SendRehydrationComplete(ctx, *taskDataset, user, h.Result.RehydrationLocation, index.ID); err != nil {
 			return nil, err
 		}
 	}

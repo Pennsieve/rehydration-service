@@ -1,4 +1,4 @@
-.PHONY: help go-get npm-install html-clean local-services test test-ci clean docker-clean npm-clean package publish
+.PHONY: help go-get local-services test test-ci clean docker-clean package publish
 
 LAMBDA_BUCKET ?= "pennsieve-cc-lambda-functions-use1"
 WORKING_DIR   ?= "$(shell pwd)"
@@ -6,9 +6,6 @@ SERVICE_NAME  ?= "rehydration-service"
 LAMBDA_BIN ?= $(WORKING_DIR)/lambda/bin
 SERVICE_PACKAGE_NAME ?= "rehydration-service-${IMAGE_TAG}.zip"
 EXPIRATION_PACKAGE_NAME ?= "rehydration-expiration-${IMAGE_TAG}.zip"
-MJML_DIR = message-templates/mjml
-MJML_SRCS = $(wildcard $(MJML_DIR)/*.mjml)
-HTML_DIR = rehydrate/shared/notification/html
 
 .DEFAULT: help
 
@@ -35,27 +32,13 @@ tidy:
 vet:
 	for dir in $(GO_MODULES); do go -C ${WORKING_DIR}/$$dir vet ./...; done
 
-npm-install:
-	npm install
-
-npm-clean:
-	rm -fr node_modules
-
-$(HTML_DIR)/%.html: $(MJML_DIR)/%.mjml
-	./node_modules/mjml/bin/mjml $< -o $@
-
-email-templates: npm-install html-clean $(patsubst $(MJML_DIR)/%.mjml, $(HTML_DIR)/%.html, $(MJML_SRCS))
-
-html-clean:
-	rm -f $(HTML_DIR)/*
-
 # Start the local versions of docker services
 local-services: docker-clean
 	docker-compose -f docker-compose.test-local.yaml down --remove-orphans
 	docker-compose -f docker-compose.test-local.yaml up -d dynamodb-local minio-local
 
 # Run tests locally
-test: local-services email-templates
+test: local-services
 	./run-tests.sh test-common.env test-local.env
 	docker-compose -f docker-compose.test-local.yaml down --remove-orphans
 
@@ -68,7 +51,7 @@ test-ci: docker-clean
 	# tests run under the previous Go version.
 	@IMAGE_TAG=$(IMAGE_TAG) docker-compose -f docker-compose.test-ci.yaml up --build --exit-code-from=tests-ci tests-ci
 
-clean: docker-clean html-clean npm-clean
+clean: docker-clean
 	rm -fr $(LAMBDA_BIN)
 
 # Spin down active docker containers.

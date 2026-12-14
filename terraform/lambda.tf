@@ -32,6 +32,7 @@ resource "aws_lambda_function" "rehydration_fargate_trigger_lambda" {
       LOG_LEVEL                              = "info",
       TASK_DEF_CONTAINER_NAME                = var.tier,
       PENNSIEVE_DOMAIN                       = data.terraform_remote_state.account.outputs.domain_name
+      EMAIL_SERVICE_QUEUE_URL                = data.terraform_remote_state.email_service.outputs.email_service_queue_url
       FARGATE_IDEMPOTENT_DYNAMODB_TABLE_NAME = aws_dynamodb_table.idempotency_table.name,
       REQUEST_TRACKING_DYNAMODB_TABLE_NAME   = aws_dynamodb_table.tracking_table.name,
       REHYDRATION_TTL_DAYS                   = local.rehydration_ttl_days,

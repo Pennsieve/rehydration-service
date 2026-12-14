@@ -6,8 +6,9 @@ import (
 )
 
 type RehydrationServiceHandlerConfig struct {
-	AWSRegion          string
-	RehydrationTTLDays int
+	AWSRegion            string
+	RehydrationTTLDays   int
+	EmailServiceQueueURL string // email-service send queue; rehydration emails are enqueued here
 }
 
 func RehydrationServiceHandlerConfigFromEnvironment() (*RehydrationServiceHandlerConfig, error) {
@@ -19,5 +20,9 @@ func RehydrationServiceHandlerConfigFromEnvironment() (*RehydrationServiceHandle
 	if err != nil {
 		return nil, err
 	}
-	return &RehydrationServiceHandlerConfig{AWSRegion: awsRegion, RehydrationTTLDays: rehydrationTTLDays}, nil
+	emailServiceQueueURL, err := shared.NonEmptyFromEnvVar("EMAIL_SERVICE_QUEUE_URL")
+	if err != nil {
+		return nil, err
+	}
+	return &RehydrationServiceHandlerConfig{AWSRegion: awsRegion, RehydrationTTLDays: rehydrationTTLDays, EmailServiceQueueURL: emailServiceQueueURL}, nil
 }

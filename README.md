@@ -21,18 +21,15 @@ You can also run the tests in a Docker container by running `make test-ci`. This
 Both `make test` and `make test-ci` run the script `run-tests.sh` to run tests. If you add a new module to this repo
 you will need to update this script so that the tests are run automatically.
 
-## Email Templates
+## Emails
 
-This repo contains HTML email templates used when notifying users of completed rehydrations.
+Rehydration emails (`rehydration-complete`, `rehydration-failed`) are sent through the Pennsieve
+email-service: both the Lambda and the Fargate task enqueue a request on the email-service SQS queue
+(`EMAIL_SERVICE_QUEUE_URL`), and the email-service renders and delivers it. The templates are owned by the
+[email-templates](https://github.com/Pennsieve/email-templates) repo; to change an email, change it there.
 
-The source for the templates are MJML files located in `message-templates/mjml`.
-
-To modify the templates you will need to:
-
-* install `npm`
-* make the changes to the source in `message-templates/mjml`
-* run `make email-templates` to generate the HTML files (located in `rehydrate/shared/notification/html`)
-
+Each request carries the rehydration request id as the email-service dedupe id, so a user who re-requests an
+already-completed rehydration still gets an email.
 
 ## Go Version
 1.27.2

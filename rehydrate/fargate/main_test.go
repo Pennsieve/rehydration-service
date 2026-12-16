@@ -513,7 +513,7 @@ type mockFailedEmailCall struct {
 	requestID string
 }
 
-func (m *MockEmailer) SendRehydrationComplete(_ context.Context, dataset models.Dataset, user models.User, rehydrationLocation string) error {
+func (m *MockEmailer) SendRehydrationComplete(_ context.Context, dataset models.Dataset, user models.User, rehydrationLocation string, _ string) error {
 	m.complete = append(m.complete, mockCompleteEmailCall{
 		dataset: dataset, user: user,
 		rehydrationLocation: rehydrationLocation,

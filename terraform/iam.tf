@@ -104,16 +104,6 @@ data "aws_iam_policy_document" "rehydration_fargate_iam_policy_document" {
 
   }
 
-  statement {
-    sid     = "RehydrationFargateSESPermissions"
-    effect  = "Allow"
-    actions = [
-      "ses:SendEmail",
-      "ses:SendRawEmail",
-    ]
-    resources = ["*"]
-  }
-
   # Enqueue rehydration emails on the email-service send queue (QueueEmailer).
   statement {
     sid    = "RehydrationFargateEmailServiceSQSPermissions"
@@ -276,14 +266,27 @@ data "aws_iam_policy_document" "rehydration_iam_policy_document" {
 
   }
 
+  # Enqueue the "rehydration complete" email for an already-completed rehydration
+  # on the email-service send queue (QueueEmailer).
   statement {
-    sid     = "RehydrationLambdaSESPermissions"
-    effect  = "Allow"
+    sid    = "RehydrationLambdaEmailServiceSQSPermissions"
+    effect = "Allow"
     actions = [
-      "ses:SendEmail",
-      "ses:SendRawEmail",
+      "sqs:SendMessage",
+      "sqs:GetQueueAttributes",
     ]
-    resources = ["*"]
+    resources = [data.terraform_remote_state.email_service.outputs.email_service_queue_arn]
+  }
+
+  # The send queue is KMS-encrypted; sending requires use of its key.
+  statement {
+    sid    = "RehydrationLambdaEmailServiceKMSPermissions"
+    effect = "Allow"
+    actions = [
+      "kms:GenerateDataKey",
+      "kms:Decrypt",
+    ]
+    resources = [data.terraform_remote_state.email_service.outputs.email_service_queue_kms_key_arn]
   }
 }
 

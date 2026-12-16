@@ -9,7 +9,6 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/dynamodb"
 	"github.com/aws/aws-sdk-go-v2/service/ecs"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
-	"github.com/aws/aws-sdk-go-v2/service/ses"
 	awslogging "github.com/aws/smithy-go/logging"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -38,11 +37,6 @@ func (e *AWSEndpoints) WithMinIO() *AWSEndpoints {
 func (e *AWSEndpoints) WithDynamoDB() *AWSEndpoints {
 	dynamodbURL := e.requiredEnvVar("DYNAMODB_URL")
 	e.serviceIDToEndpoint[dynamodb.ServiceID] = aws.Endpoint{URL: dynamodbURL}
-	return e
-}
-
-func (e *AWSEndpoints) WithSES(sesURL string) *AWSEndpoints {
-	e.serviceIDToEndpoint[ses.ServiceID] = aws.Endpoint{URL: sesURL}
 	return e
 }
 

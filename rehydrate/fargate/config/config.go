@@ -5,7 +5,6 @@ import (
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/dynamodb"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
-	"github.com/aws/aws-sdk-go-v2/service/ses"
 	"github.com/aws/aws-sdk-go-v2/service/sqs"
 	"github.com/pennsieve/pennsieve-go/pkg/pennsieve"
 	"github.com/pennsieve/rehydration-service/fargate/objects"
@@ -34,7 +33,6 @@ type Config struct {
 	cleaner            s3cleaner.Cleaner
 	s3ClientSupplier   *awsclient.Supplier[s3.Client, s3.Options]
 	dyDBClientSupplier *awsclient.Supplier[dynamodb.Client, dynamodb.Options]
-	sesClientSupplier  *awsclient.Supplier[ses.Client, ses.Options]
 	sqsClientSupplier  *awsclient.Supplier[sqs.Client, sqs.Options]
 }
 
@@ -47,7 +45,6 @@ func NewConfig(awsConfig aws.Config, env *Env) *Config {
 		Logger:             logger,
 		s3ClientSupplier:   awsclient.NewSupplier(s3.NewFromConfig, awsConfig),
 		dyDBClientSupplier: awsclient.NewSupplier(dynamodb.NewFromConfig, awsConfig),
-		sesClientSupplier:  awsclient.NewSupplier(ses.NewFromConfig, awsConfig),
 		sqsClientSupplier:  awsclient.NewSupplier(sqs.NewFromConfig, awsConfig),
 	}
 }

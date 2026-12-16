@@ -17,7 +17,7 @@ import (
 
 // QueueEmailer is an Emailer that sends rehydration emails through the Pennsieve
 // email-service by enqueuing requests on its SQS queue, instead of rendering a
-// template and calling SES directly. It is a drop-in replacement for SESEmailer
+// template and calling SES directly. It replaced the former direct-SES emailer
 // behind the Emailer interface, so callers (fargate/tracking) do not change.
 type QueueEmailer struct {
 	client              *emailclient.Client
@@ -39,7 +39,7 @@ func NewQueueEmailer(sqsClient *sqs.Client, queueURL, pennsieveDomain, awsRegion
 	}, nil
 }
 
-func (e *QueueEmailer) SendRehydrationComplete(ctx context.Context, dataset models.Dataset, user models.User, rehydrationLocation string) error {
+func (e *QueueEmailer) SendRehydrationComplete(ctx context.Context, dataset models.Dataset, user models.User, rehydrationLocation string, requestID string) error {
 	req := emailclient.RehydrationComplete(
 		emailclient.To{Name: user.Name, Email: user.Email},
 		emailclient.RehydrationCompleteArgs{
@@ -48,7 +48,7 @@ func (e *QueueEmailer) SendRehydrationComplete(ctx context.Context, dataset mode
 			RehydrationLocation: rehydrationLocation,
 			AWSRegion:           e.awsRegion,
 		},
-	)
+	).WithDedupeId(requestID)
 	return e.client.Send(ctx, req)
 }
 
@@ -61,6 +61,6 @@ func (e *QueueEmailer) SendRehydrationFailed(ctx context.Context, dataset models
 			RequestID:           requestID,
 			SupportEmailAddress: e.supportEmailAddress,
 		},
-	)
+	).WithDedupeId(requestID)
 	return e.client.Send(ctx, req)
 }
